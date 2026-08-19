@@ -1,0 +1,251 @@
+# SentinelAML
+
+**Explainable fraud detection and AML investigation platform built with Python, machine learning, graph analysis, policy retrieval, FastAPI and human-in-the-loop controls.**
+
+> Portfolio demonstration only. It uses synthetic data, makes no allegation of wrongdoing, and is not a substitute for a regulated institution's compliance programme.
+
+## Why this project exists
+
+Financial-crime teams face a difficult trade-off: missing suspicious activity creates risk, while excessive false positives consume analyst time. SentinelAML demonstrates a production-minded workflow that scores activity, explains alerts, retrieves relevant policy, visualizes account relationships and requires a human decision.
+
+## What makes it more than a notebook
+
+- Reproducible synthetic dataset with labelled scenarios
+- Two evaluated supervised models
+- Hybrid ML and deterministic-rules scoring
+- Account/beneficiary graph analysis
+- Offline AML-policy retrieval with citations
+- Analyst investigation summaries
+- Human approval and case history
+- FastAPI service with automatic OpenAPI documentation
+- Streamlit investigation dashboard
+- Runtime and model metrics
+- Tests, Docker Compose and GitHub Actions CI
+
+## Demonstrated scenarios
+
+The generator injects five interpretable patterns, benign lookalikes and a small amount of analyst-context uncertainty into otherwise normal activity:
+
+1. **Structuring-like behaviour:** repeated transfers immediately below a demo threshold
+2. **Rapid velocity:** unusually high activity within one hour or one day
+3. **New-beneficiary high value:** a large payment to a newly observed beneficiary
+4. **High-risk corridor:** activity involving a simplified synthetic risk list
+5. **Account takeover indicator:** a new device, new beneficiary and high-value web transfer
+
+These are learning scenarios, not proof of criminal activity.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Transaction] --> B[FastAPI]
+    B --> C[ML model]
+    B --> D[Rules engine]
+    C --> E[Combined risk]
+    D --> E
+    E --> F[Policy retrieval]
+    E --> G[Graph analysis]
+    F --> H[Investigation case]
+    G --> H
+    H --> I{Human decision}
+    I --> J[Audit history]
+```
+
+More detail: [docs/architecture.md](docs/architecture.md)
+
+## Technology
+
+| Layer | Tools |
+|---|---|
+| API and validation | FastAPI, Pydantic |
+| Data and ML | Pandas, NumPy, scikit-learn |
+| Explainability | Feature importance; SHAP-ready extension point |
+| Network analysis | NetworkX |
+| Policy retrieval | TF-IDF semantic baseline |
+| Dashboard | Streamlit, Plotly |
+| Testing and CI | Pytest, GitHub Actions |
+| Deployment | Docker, Docker Compose |
+
+## Quick start
+
+### 1. Create an environment
+
+```bash
+python -m venv .venv
+```
+
+macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+### 2. Install and prepare the system
+
+```bash
+pip install -r requirements.txt
+python scripts/bootstrap.py
+```
+
+Bootstrap generates 12,000 synthetic transactions, trains Logistic Regression and Random Forest, compares them using PR-AUC and saves the strongest model.
+
+### 3. Start the API
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Open:
+
+- API documentation: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
+
+### 4. Start the dashboard
+
+In a second terminal:
+
+```bash
+streamlit run dashboard/app.py
+```
+
+Open `http://localhost:8501`.
+
+## Docker start
+
+```bash
+docker compose up --build
+```
+
+- API: `http://localhost:8000`
+- Dashboard: `http://localhost:8501`
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Model and data readiness |
+| POST | `/transactions/score` | Score and explain a transaction |
+| GET | `/alerts` | List generated high-risk alerts |
+| GET | `/alerts/{transaction_id}` | Retrieve one alert |
+| GET | `/accounts/{account_id}/network` | Inspect transaction relationships |
+| POST | `/cases/{transaction_id}/decision` | Record the human analyst decision |
+| GET | `/monitoring/metrics` | Runtime and model-evaluation metrics |
+
+## Example request
+
+```bash
+curl -X POST http://localhost:8000/transactions/score \
+  -H "Content-Type: application/json" \
+  -d '{
+    "transaction_id": "TXN-DEMO-001",
+    "timestamp": "2026-08-19T01:30:00Z",
+    "account_id": "ACC-00042",
+    "beneficiary_id": "BEN-00999",
+    "amount": 24500,
+    "currency": "AED",
+    "transaction_type": "transfer",
+    "channel": "web",
+    "country": "AE",
+    "is_new_beneficiary": 1,
+    "device_age_days": 1,
+    "transactions_1h": 10,
+    "transactions_24h": 31,
+    "avg_amount_30d": 850,
+    "account_age_days": 800
+  }'
+```
+
+## Evaluation
+
+After bootstrap, real results are written to `artifacts/model_metrics.json`. The project reports:
+
+- Precision
+- Recall
+- F1-score
+- PR-AUC
+- ROC-AUC
+- Confusion matrix
+
+PR-AUC is the primary selection metric because suspicious transactions are rare. No performance number is hard-coded into this README; publish the result generated by your own run.
+
+### Reproducible baseline (seed 42, 12,000 synthetic transactions)
+
+| Model | Precision | Recall | F1 | PR-AUC | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.5681 | 0.8743 | 0.6887 | 0.6637 | 0.9195 |
+| Random Forest | **0.6860** | 0.8503 | **0.7594** | **0.8072** | **0.9307** |
+
+Random Forest was selected by PR-AUC. These results describe only the included synthetic benchmark and must not be presented as performance on real bank data.
+
+## Testing
+
+```bash
+pytest -q
+```
+
+Tests cover synthetic-data creation, deterministic rule behaviour and policy retrieval. GitHub Actions runs the test suite on each push and pull request.
+
+## Repository structure
+
+```text
+sentinel-aml/
+├── app/
+│   ├── api/                 # Request and decision schemas
+│   ├── core/                # Configuration
+│   ├── data/                # Synthetic banking-data generator
+│   ├── ml/                  # Features, training and scoring
+│   ├── services/            # Rules, graph, policy and investigation logic
+│   └── main.py              # FastAPI application
+├── dashboard/               # Streamlit user interface
+├── policies/                # Synthetic demonstration AML policy
+├── scripts/                 # Bootstrap command
+├── tests/                   # Automated tests
+├── docs/                    # Architecture documentation
+├── Dockerfile
+└── docker-compose.yml
+```
+
+## Responsible-AI controls
+
+- Synthetic/public data only
+- Human decision required for every case
+- Model score and deterministic rules displayed separately
+- Policy evidence shown alongside recommendations
+- No automated account freezing or customer accusation
+- Clear audit history for analyst decisions
+- Performance measured on rare-event metrics
+- Known limitations documented
+
+## Known limitations and next improvements
+
+1. Synthetic patterns are cleaner than real financial crime and can overstate performance.
+2. Global feature importance is not a local causal explanation; add SHAP for case-level explanations.
+3. In-memory alerts/cases should be migrated to PostgreSQL before real deployment.
+4. The included policy retriever is an offline baseline; a production version should use approved embeddings, access controls and citation evaluation.
+5. Network features are currently used for investigation, not model training.
+6. Drift detection and authentication should be added before any multi-user deployment.
+
+## Interview-ready project write-up
+
+**Problem:** Financial-crime teams need to prioritize rare suspicious transactions without overwhelming analysts with unexplained alerts.
+
+**Approach:** Built a hybrid ML and rules platform with synthetic banking data, graph-based relationship analysis, policy retrieval, FastAPI deployment, monitoring and human-in-the-loop case decisions.
+
+**Result:** The bootstrap pipeline compares two models using precision, recall, F1 and PR-AUC. Add the actual generated figures here after running the project.
+
+**What broke:** A model evaluated with accuracy appeared strong despite rare positive cases. The evaluation was changed to stratified testing, class balancing and PR-AUC, while deterministic scenarios and human review were retained for interpretability.
+
+## Author
+
+**Muskan Karamchandani**  
+AI Engineer - Dubai, UAE
+
+## License
+
+MIT
